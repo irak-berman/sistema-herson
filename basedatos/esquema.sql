@@ -443,7 +443,15 @@ CREATE VIEW v_por_reabastecer AS
 SELECT *
 FROM v_existencia
 WHERE activo = 1
-  AND existencia <= existencia_minima;
+  AND existencia <= existencia_minima
+  -- Solo productos que el deposito maneja de verdad, es decir, los que
+  -- han tenido al menos un movimiento. Sin esta condicion la alerta
+  -- incluye todo lo que la carga inicial trajo en cero y nunca se ha
+  -- recibido, y en las pruebas de la actividad 5 eso hizo que
+  -- reportara 762 de 1,447 productos. Una alerta que senala la mitad
+  -- del catalogo no la lee nadie.
+  AND EXISTS (SELECT 1 FROM movimiento m
+              WHERE m.id_producto = v_existencia.id_producto);
 
 -- ---------------------------------------------------------------------
 -- Vista: v_caducidad_proxima

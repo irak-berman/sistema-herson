@@ -126,6 +126,17 @@ def preparar_renglon(id_producto: int, cantidad: float,
         raise ReglaDeNegocio('El producto no existe')
     if cantidad <= 0:
         raise ReglaDeNegocio('La cantidad debe ser mayor que cero')
+    if not producto['precio_venta'] or producto['precio_venta'] <= 0:
+        # Sin esta regla el sistema registraba la venta en cero pesos y
+        # descontaba la mercancia sin avisar. Se detecto en las pruebas
+        # de la actividad 5, con 87 productos del catalogo cargado sin
+        # precio. No se permite capturar el precio aqui, porque quien
+        # atiende el mostrador no fija precios: lo que falta es darle
+        # su precio al producto en el catalogo. Regalar algo se hace
+        # con un descuento, que si deja rastro.
+        raise ReglaDeNegocio(
+            f'{producto["descripcion"]} no tiene precio de venta. '
+            f'Asignelo en el catalogo antes de venderlo.')
 
     factor = 1.0
     precio = producto['precio_venta']
