@@ -28,6 +28,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import textwrap
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -36,6 +37,23 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / 'src'))
 
 BASE_REAL = RAIZ / 'basedatos' / 'herson.db'
+
+
+# La salida de esta corrida es la evidencia que se entrega, y se copia
+# desde la consola. Si un renglon se pasa del ancho de la ventana, la
+# terminal lo corta y al pegarlo se pierde el espacio justo donde cortó,
+# de modo que dos palabras aparecen unidas. Por eso el texto se acomoda
+# aquí a un ancho fijo en lugar de dejar que lo acomode la terminal.
+ANCHO = 72
+SANGRIA = ' ' * 9
+
+
+def _renglon(etiqueta: str, texto: str) -> None:
+    """Imprime una etiqueta y su texto acomodado a un ancho fijo."""
+    lineas = textwrap.wrap(f'{etiqueta}: {texto}', width=ANCHO) or [etiqueta]
+    print(f'{SANGRIA}{lineas[0]}')
+    for linea in lineas[1:]:
+        print(f'{SANGRIA}  {linea}')
 
 
 @dataclass
@@ -60,10 +78,10 @@ class Corrida:
         self.casos.append(caso)
         marca = 'ok   ' if correcto else 'FALLA'
         print(f'  {marca} {numero}  {nombre}')
-        print(f'         esperado: {esperado}')
-        print(f'         obtenido: {obtenido}')
+        _renglon('esperado', esperado)
+        _renglon('obtenido', obtenido)
         if incidencia:
-            print(f'         incidencia: {incidencia}')
+            _renglon('incidencia', incidencia)
         return caso
 
 
@@ -243,34 +261,39 @@ def main() -> int:
             'el sistema impide armar un renglón sin cantidad',
             obtenido, paso)
 
+        # El intento se hace contra un producto que la propia prueba crea,
+        # no contra uno del catálogo del depósito. Si se tomara uno real,
+        # el mensaje de rechazo traería su descripción y esa descripción
+        # terminaría impresa en la evidencia que se entrega, que no puede
+        # llevar datos del cliente. El conteo sí es del catálogo real,
+        # porque una cifra agregada no identifica a ningún producto.
         cnx = conexion.abrir_conexion()
         try:
-            sin_precio = cnx.execute("""
-                SELECT p.id_producto, p.descripcion
-                FROM producto p JOIN movimiento m
-                     ON m.id_producto = p.id_producto
-                WHERE p.precio_venta = 0
-                GROUP BY p.id_producto LIMIT 1""").fetchone()
             cuantos_sin_precio = cnx.execute(
                 'SELECT COUNT(*) FROM producto '
                 'WHERE precio_venta = 0').fetchone()[0]
         finally:
             cnx.close()
 
-        if sin_precio:
-            try:
-                srv.preparar_renglon(sin_precio['id_producto'], cantidad=5)
-                paso = False
-                obtenido = ('se registró la venta de 5 piezas en 0 pesos '
-                            'sin avisar')
-            except ReglaDeNegocio as error:
-                paso = True
-                obtenido = f'rechazado: {error}'
-            corrida.registrar(
-                'VTA-05', 'Un producto sin precio no se puede vender',
-                f'el sistema impide venderlo, porque {cuantos_sin_precio} '
-                f'productos del catálogo cargado no tienen precio',
-                obtenido, paso)
+        id_sin_precio = repo.crear_producto(
+            descripcion='Producto de prueba sin precio',
+            id_categoria=categoria['id_categoria'],
+            id_unidad=unidad['id_unidad'],
+            costo_unitario=10.0, precio_venta=0.0,
+            existencia_minima=1)
+        try:
+            srv.preparar_renglon(id_sin_precio, cantidad=5)
+            paso = False
+            obtenido = ('se registró la venta de 5 piezas en 0 pesos '
+                        'sin avisar')
+        except ReglaDeNegocio as error:
+            paso = True
+            obtenido = f'rechazado: {error}'
+        corrida.registrar(
+            'VTA-05', 'Un producto sin precio no se puede vender',
+            f'el sistema lo rechaza; en el catálogo cargado hay '
+            f'{cuantos_sin_precio} productos en esa condición',
+            obtenido, paso)
 
         # ----------------------------------------------------------
         print()

@@ -136,7 +136,7 @@ def preparar_renglon(id_producto: int, cantidad: float,
         # con un descuento, que si deja rastro.
         raise ReglaDeNegocio(
             f'{producto["descripcion"]} no tiene precio de venta. '
-            f'Asignelo en el catalogo antes de venderlo.')
+            f'Asígnelo en el catálogo antes de venderlo.')
 
     factor = 1.0
     precio = producto['precio_venta']
